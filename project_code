@@ -1,0 +1,794 @@
+!pip install mlcroissant pandas
+import mlcroissant as mlc
+import pandas as pd
+
+# Fetch the Croissant JSON-LD
+croissant_dataset = mlc.Dataset('https://www.kaggle.com/datasets/mnassrib/jena-climate/croissant/download')
+
+# Check what record sets are in the dataset
+record_sets = croissant_dataset.metadata.record_sets
+print(record_sets)
+
+# Fetch the records and put them in a DataFrame
+record_set_df = pd.DataFrame(croissant_dataset.records(record_set=record_sets[0].uuid))
+record_set_df.head()
+
+!pip install seaborn
+
+import numpy as np
+# Replace all -9999 in the entire dataframe with NaN
+df = record_set_df.replace(-9999, np.nan)
+
+# Drop rows with any NaN (i.e., any former -9999)
+df = df.dropna()
+
+# Ensure the specific column is numeric (coerce any problematic values to NaN, then drop those rows)
+df['jena_climate_2009_2016.csv/wv+(m%2Fs)'] = pd.to_numeric(df['jena_climate_2009_2016.csv/wv+(m%2Fs)'], errors='coerce')
+df = df.iloc[:-1]
+df = df.dropna(subset=['jena_climate_2009_2016.csv/wv+(m%2Fs)'])
+df = df[df['jena_climate_2009_2016.csv/wd+(deg)'] != 0]
+
+# Now get stats safely
+print(df['jena_climate_2009_2016.csv/wv+(m%2Fs)'].describe())
+print(df['jena_climate_2009_2016.csv/wd+(deg)'].describe())
+
+import matplotlib.pyplot as plt
+
+# Time features
+df['date'] = pd.to_datetime(df['jena_climate_2009_2016.csv/Date+Time'])
+df['year'] = df['date'].dt.year
+df['month'] = df['date'].dt.month
+df['day'] = df['date'].dt.day
+df['hour'] = df['date'].dt.hour
+
+# Group by cycles with mean and std
+annual_stats = df.groupby('year')['jena_climate_2009_2016.csv/wv+(m%2Fs)'].agg(['mean', 'std'])
+monthly_stats = df.groupby('month')['jena_climate_2009_2016.csv/wv+(m%2Fs)'].agg(['mean', 'std'])
+daily_stats = df.groupby('day')['jena_climate_2009_2016.csv/wv+(m%2Fs)'].agg(['mean', 'std'])
+hourly_stats = df.groupby('hour')['jena_climate_2009_2016.csv/wv+(m%2Fs)'].agg(['mean', 'std'])
+
+# Plot all 4 cycles with error bars
+fig, axs = plt.subplots(2, 2, figsize=(14, 10))
+
+# Long-term trend
+axs[0, 0].errorbar(annual_stats.index, annual_stats['mean'], yerr=annual_stats['std'], fmt='o-')
+axs[0, 0].set_title('Long-term trend: Annual mean ± std')
+axs[0, 0].set_xlabel('Year')
+axs[0, 0].set_ylabel('WV (m/s)')
+
+# Annual cycle
+axs[0, 1].errorbar(monthly_stats.index, monthly_stats['mean'], yerr=monthly_stats['std'], fmt='o-')
+axs[0, 1].set_title('Annual cycle: Monthly mean ± std')
+axs[0, 1].set_xlabel('Month')
+axs[0, 1].set_ylabel('WV (m/s)')
+axs[0, 1].set_xticks(range(1, 13))
+axs[0, 1].set_xticklabels(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                           'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'])
+
+# Monthly cycle
+axs[1, 0].errorbar(daily_stats.index, daily_stats['mean'], yerr=daily_stats['std'], fmt='o-')
+axs[1, 0].set_title('Monthly cycle: Daily mean ± std')
+axs[1, 0].set_xlabel('Day of month')
+axs[1, 0].set_ylabel('WV (m/s)')
+
+# Daily cycle
+axs[1, 1].errorbar(hourly_stats.index, hourly_stats['mean'], yerr=hourly_stats['std'], fmt='o-')
+axs[1, 1].set_title('Daily cycle: Hourly mean ± std')
+axs[1, 1].set_xlabel('Hour of day')
+axs[1, 1].set_ylabel('WV (m/s)')
+axs[1, 1].set_xticks(range(0, 24))
+
+plt.tight_layout()
+plt.show()
+
+# standard deviations and patterns and seasons
+# general trends in a day, temperature, pressure and relative humidity, then do heatmap and then temperature gradient
+
+import pandas as pd
+import matplotlib.pyplot as plt
+
+# Parse datetime if not already done
+df['date'] = pd.to_datetime(df['jena_climate_2009_2016.csv/Date+Time'])
+
+# Extract time components
+df['year'] = df['date'].dt.year
+df['month'] = df['date'].dt.month
+df['day'] = df['date'].dt.day
+df['hour'] = df['date'].dt.hour
+
+# List of variables and titles
+variables = {
+    'jena_climate_2009_2016.csv/T+(degC)': 'Temperature (°C)',
+    'jena_climate_2009_2016.csv/p+(mbar)': 'Pressure (mbar)',
+    'jena_climate_2009_2016.csv/rh+(%25)': 'Relative Humidity (%)'
+}
+
+# Plot for each variable
+for var, label in variables.items():
+    # Compute mean and std for each cycle
+    annual_stats = df.groupby('year')[var].agg(['mean', 'std'])
+    monthly_stats = df.groupby('month')[var].agg(['mean', 'std'])
+    daily_stats = df.groupby('day')[var].agg(['mean', 'std'])
+    hourly_stats = df.groupby('hour')[var].agg(['mean', 'std'])
+
+    # Create plots
+    fig, axs = plt.subplots(2, 2, figsize=(14, 10))
+    fig.suptitle(f'{label} - Cycles with Mean ± Standard Deviation', fontsize=16)
+
+    # Long-term trend
+    axs[0, 0].errorbar(annual_stats.index, annual_stats['mean'], yerr=annual_stats['std'], fmt='o-')
+    axs[0, 0].set_title('Long-term trend: Annual mean ± std')
+    axs[0, 0].set_xlabel('Year')
+    axs[0, 0].set_ylabel(label)
+
+    # Annual cycle
+    axs[0, 1].errorbar(monthly_stats.index, monthly_stats['mean'], yerr=monthly_stats['std'], fmt='o-')
+    axs[0, 1].set_title('Annual cycle: Monthly mean ± std')
+    axs[0, 1].set_xlabel('Month')
+    axs[0, 1].set_ylabel(label)
+    axs[0, 1].set_xticks(range(1, 13))
+    axs[0, 1].set_xticklabels(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                               'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'])
+
+    # Monthly cycle
+    axs[1, 0].errorbar(daily_stats.index, daily_stats['mean'], yerr=daily_stats['std'], fmt='o-')
+    axs[1, 0].set_title('Monthly cycle: Daily mean ± std')
+    axs[1, 0].set_xlabel('Day of month')
+    axs[1, 0].set_ylabel(label)
+
+    # Daily cycle
+    axs[1, 1].errorbar(hourly_stats.index, hourly_stats['mean'], yerr=hourly_stats['std'], fmt='o-')
+    axs[1, 1].set_title('Daily cycle: Hourly mean ± std')
+    axs[1, 1].set_xlabel('Hour of day')
+    axs[1, 1].set_ylabel(label)
+    axs[1, 1].set_xticks(range(0, 24))
+
+    plt.tight_layout(rect=[0, 0, 1, 0.95])  # Leave space for suptitle
+    plt.show()
+
+
+import pandas as pd
+import matplotlib.pyplot as plt
+
+# Parse datetime if needed
+df['date'] = pd.to_datetime(df['jena_climate_2009_2016.csv/Date+Time'])
+df['month'] = df['date'].dt.month
+
+# Define a function to map months to seasons
+def get_season(month):
+    if month in [3, 4, 5]:
+        return 'Spring'
+    elif month in [6, 7, 8]:
+        return 'Summer'
+    elif month in [9, 10, 11]:
+        return 'Fall'
+    else:  # 12, 1, 2
+        return 'Winter'
+
+# Apply season mapping
+df['season'] = df['month'].apply(get_season)
+
+# Variable mapping: column name -> readable label
+variables = {
+    'jena_climate_2009_2016.csv/wv+(m%2Fs)': 'Wind Speed (m/s)',
+    'jena_climate_2009_2016.csv/T+(degC)': 'Temperature (°C)',
+    'jena_climate_2009_2016.csv/rh+(%25)': 'Relative Humidity (%)',
+    'jena_climate_2009_2016.csv/p+(mbar)': 'Pressure (mbar)'
+}
+
+# Plotting one figure per variable with all seasons
+for var, label in variables.items():
+    season_stats = df.groupby('season')[var].agg(['mean', 'std'])
+
+    # Ensure consistent seasonal order
+    season_stats = season_stats.reindex(['Spring', 'Summer', 'Fall', 'Winter'])
+
+    # Plot
+    plt.figure(figsize=(8, 6))
+    plt.bar(season_stats.index, season_stats['mean'],
+            yerr=season_stats['std'], capsize=5, color=['#99d8c9', '#fdbb84', '#b3cde3', '#fdd0a2'])
+    plt.title(f'{label} by Season (Mean ± SD)', fontsize=14)
+    plt.ylabel(label)
+    plt.xlabel('Season')
+    plt.grid(axis='y', linestyle='--', alpha=0.7)
+    plt.tight_layout()
+    plt.show()
+
+#doing it for daily basis is different than doing it by season
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+# Ensure datetime and time components
+df['date'] = pd.to_datetime(df['jena_climate_2009_2016.csv/Date+Time'])
+df['hour'] = df['date'].dt.hour
+df['month'] = df['date'].dt.month
+
+# Map months to seasons
+def get_season(month):
+    if month in [3, 4, 5]:
+        return 'Spring'
+    elif month in [6, 7, 8]:
+        return 'Summer'
+    elif month in [9, 10, 11]:
+        return 'Fall'
+    else:
+        return 'Winter'
+
+df['season'] = df['month'].apply(get_season)
+
+# Variables to plot
+variables = {
+    'jena_climate_2009_2016.csv/wv+(m%2Fs)': 'Wind Speed (m/s)',
+    'jena_climate_2009_2016.csv/T+(degC)': 'Temperature (°C)',
+    'jena_climate_2009_2016.csv/rh+(%25)': 'Relative Humidity (%)',
+    'jena_climate_2009_2016.csv/p+(mbar)': 'Pressure (mbar)'
+}
+
+# Plot heatmap for each variable
+for var, label in variables.items():
+    # Pivot table: rows = hour, columns = season
+    pivot = df.pivot_table(index='hour', columns='season', values=var, aggfunc='mean')
+
+    # Ensure proper season order
+    pivot = pivot[['Spring', 'Summer', 'Fall', 'Winter']]
+
+    # Plot
+    plt.figure(figsize=(8, 6))
+    sns.heatmap(pivot, cmap='coolwarm', annot=False, fmt=".1f", linewidths=0.5, cbar_kws={'label': label})
+    plt.title(f'{label} — Daily Cycle by Season', fontsize=14)
+    plt.xlabel('Season')
+    plt.ylabel('Hour of Day')
+    plt.tight_layout()
+    plt.show()
+
+  import numpy as np
+import matplotlib.pyplot as plt
+
+T = 0.01  # period in x-units
+x_peak = 211.2 * T / 360  # peak location in x-units (~0.0058667)
+phi = x_peak - T / 4      # phase shift (~0.0033667)
+
+def f(x):
+    return np.sin(2 * np.pi * (x - phi) / T)
+
+# x in [0, 0.01] domain
+x_vals = np.linspace(0, T, 1000)
+y_vals = f(x_vals)
+
+# Convert x to degrees for plotting
+x_degrees = x_vals / T * 360
+
+plt.figure(figsize=(10, 4))
+plt.plot(x_degrees, y_vals, label='Sine function with peak at 211.2°')
+plt.axvline(211.2, color='red', linestyle='--', label='Peak at 211.2°')
+plt.axhline(0, color='gray', linestyle=':')
+plt.xlabel('Wind Direction (degrees)')
+plt.ylabel('f(x)')
+plt.title('Sine Function with Peak at 211.2°, Domain 0°–360°')
+plt.legend()
+plt.grid(True)
+plt.xlim(0, 360)
+plt.show()
+
+import numpy as np
+
+def wind_direction_sine_normalizer(wd_array, mode_deg, wd_min=0, wd_max=360):
+    T = 1.0
+    wd_scaled = (wd_array - wd_min) / (wd_max - wd_min) * T
+    x_peak = (mode_deg - wd_min) / (wd_max - wd_min) * T
+    phi = x_peak - T / 4
+    y = np.sin(2 * np.pi * (wd_scaled - phi) / T)
+    y = np.clip(y, 0, None)
+    return y
+
+# Replace the original column by confirming its exact name
+column_name = 'jena_climate_2009_2016.csv/wd+(deg)'  # Replace if your print(df.columns) shows something else
+
+mode_deg = 211.2  # From previous mode calculation
+
+# Replace the column
+df[column_name] = wind_direction_sine_normalizer(df[column_name].values, mode_deg=mode_deg)
+
+from sklearn.feature_selection import mutual_info_regression
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Select features and target
+# Replace these with your actual column names
+features = [
+    'jena_climate_2009_2016.csv/T+(degC)',
+    'jena_climate_2009_2016.csv/p+(mbar)',
+    'jena_climate_2009_2016.csv/wd+(deg)',  # already normalized
+    'jena_climate_2009_2016.csv/rh+(%25)'
+]
+
+target = 'jena_climate_2009_2016.csv/wv+(m%2Fs)'
+
+# Input matrix and target vector
+X = df[features]
+y = df[target]
+
+# Compute mutual information scores
+mi_scores = mutual_info_regression(X, y)
+
+# Wrap into a Series for convenience
+mi_scores_series = pd.Series(mi_scores, index=features).sort_values(ascending=False)
+
+# Show results
+print("Mutual Information Scores:")
+print(mi_scores_series)
+
+df['datetime'] = pd.to_datetime(df['jena_climate_2009_2016.csv/Date+Time'])  # Replace with your actual datetime column name
+df['hour'] = df['jena_climate_2009_2016.csv/Date+Time'].dt.hour
+df['month'] = df['jena_climate_2009_2016.csv/Date+Time'].dt.month
+
+df['hour_sin'] = np.sin(2 * np.pi * df['hour'] / 24)
+df['hour_cos'] = np.cos(2 * np.pi * df['hour'] / 24)
+df['month_sin'] = np.sin(2 * np.pi * df['month'] / 12)
+df['month_cos'] = np.cos(2 * np.pi * df['month'] / 12)
+
+from sklearn.feature_selection import mutual_info_regression
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Select features and target
+# Replace these with your actual column names
+features = [
+    'jena_climate_2009_2016.csv/T+(degC)',
+    'jena_climate_2009_2016.csv/p+(mbar)',
+    'jena_climate_2009_2016.csv/wd+(deg)',
+    'jena_climate_2009_2016.csv/rh+(%25)',
+    'hour_cos'
+]
+
+
+target = 'jena_climate_2009_2016.csv/wv+(m%2Fs)'
+
+# Input matrix and target vector
+X = df[features]
+y = df[target]
+
+# Compute mutual information scores
+mi_scores = mutual_info_regression(X, y)
+
+# Wrap into a Series for convenience
+mi_scores_series = pd.Series(mi_scores, index=features).sort_values(ascending=False)
+
+# Show results
+print("Mutual Information Scores:")
+print(mi_scores_series)
+
+sequence_length = 72  # 12 hours * 6 data points per hour
+
+def create_sequences(df, target_column, sequence_length):
+    X, y = [], []
+    for i in range(len(df) - sequence_length):
+        X.append(df.iloc[i:i+sequence_length].values)
+        y.append(df.iloc[i+sequence_length][target_column])
+    return np.array(X), np.array(y)
+
+features = [
+    'jena_climate_2009_2016.csv/T+(degC)',
+    'jena_climate_2009_2016.csv/p+(mbar)',
+    'jena_climate_2009_2016.csv/rh+(%25)',
+    'jena_climate_2009_2016.csv/wd+(deg)',  # already normalized
+    'hour_cos'  # you can add more like hour_sin, etc.
+]
+
+target = 'jena_climate_2009_2016.csv/wv+(m%2Fs)'  # wind speed
+df['datetime'] = pd.to_datetime(df['datetime'])
+
+# Select one year of data, e.g., 2009
+df_one_year = df[df['datetime'].dt.year == 2009].copy()
+X, y = create_sequences(df_one_year[features + [target]], target, sequence_length=72)
+
+split = int(len(X) * 0.8)
+X_train, y_train = X[:split], y[:split]
+X_test, y_test = X[split:], y[split:]
+
+!pip install tensorflow
+
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import SimpleRNN, Dense
+
+model = Sequential([
+    SimpleRNN(64, input_shape=(X_train.shape[1], X_train.shape[2])),
+    Dense(32, activation='relu'),
+    Dense(1)
+])
+
+model.compile(loss='mse', optimizer='adam')
+model.fit(X_train, y_train, validation_split=0.2, epochs=10, batch_size=32)
+
+# Predict wind speed for test data
+y_pred = model.predict(X_test)
+import matplotlib.pyplot as plt
+
+plt.figure(figsize=(12, 6))
+plt.plot(y_test[:72], label='Actual Wind Speed')
+plt.plot(y_pred[:72], label='Predicted Wind Speed')
+plt.xlabel('Time Step')
+plt.ylabel('Wind Speed (m/s)')
+plt.title('Wind Speed Prediction (First 300 Samples)')
+plt.legend()
+plt.grid(True)
+plt.show()
+from sklearn.metrics import mean_squared_error, mean_absolute_error
+
+mse = mean_squared_error(y_test, y_pred)
+mae = mean_absolute_error(y_test, y_pred)
+
+print(f"Mean Squared Error (MSE): {mse:.3f}")
+print(f"Mean Absolute Error (MAE): {mae:.3f}")
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import LSTM, Dense
+from sklearn.metrics import mean_squared_error, mean_absolute_error
+
+# --- PARAMETERS ---
+sequence_length = 72  # 12 hours * 6 data points per hour
+features = [
+    'jena_climate_2009_2016.csv/T+(degC)',
+    'jena_climate_2009_2016.csv/p+(mbar)',
+    'jena_climate_2009_2016.csv/rh+(%25)',
+    'jena_climate_2009_2016.csv/wd+(deg)',  # already normalized
+    'hour_cos'
+]
+target = 'jena_climate_2009_2016.csv/wv+(m%2Fs)'
+
+# --- CREATE SEQUENCES FUNCTION ---
+def create_sequences(df, target_column, sequence_length):
+    X, y = [], []
+    for i in range(len(df) - sequence_length):
+        X.append(df.iloc[i:i+sequence_length].values)
+        y.append(df.iloc[i+sequence_length][target_column])
+    return np.array(X), np.array(y)
+
+# --- BUILD DATASET ---
+df['datetime'] = pd.to_datetime(df['datetime'])
+
+# Select one year of data, e.g., 2009
+df_one_year = df[df['datetime'].dt.year == 2009].copy()
+X, y = create_sequences(df_one_year[features + [target]], target, sequence_length=72)
+
+split = int(len(X) * 0.8)
+X_train, y_train = X[:split], y[:split]
+X_test, y_test = X[split:], y[split:]
+
+print(f"Training samples: {len(X_train)}, Testing samples: {len(X_test)}")
+print(f"Shape of one sample: {X_train.shape[1:]} (time_steps, features)")
+
+# --- BUILD LSTM MODEL ---
+model = Sequential([
+    LSTM(64, input_shape=(X_train.shape[1], X_train.shape[2])),
+    Dense(32, activation='relu'),
+    Dense(1)
+])
+
+model.compile(loss='mse', optimizer='adam')
+
+# --- TRAIN MODEL ---
+history = model.fit(
+    X_train, y_train,
+    validation_split=0.2,
+    epochs=10,
+    batch_size=32
+)
+
+# --- PREDICT ---
+y_pred = model.predict(X_test)
+
+# --- PLOT ---
+plt.figure(figsize=(12, 6))
+plt.plot(y_test[:72], label='Actual Wind Speed')
+plt.plot(y_pred[:72], label='Predicted Wind Speed')
+plt.xlabel('Time Step')
+plt.ylabel('Wind Speed (m/s)')
+plt.title('Wind Speed Prediction (First 72 Steps of Test Data)')
+plt.legend()
+plt.grid(True)
+plt.show()
+
+# --- METRICS ---
+mse = mean_squared_error(y_test, y_pred)
+mae = mean_absolute_error(y_test, y_pred)
+print(f"Mean Squared Error (MSE): {mse:.3f}")
+print(f"Mean Absolute Error (MAE): {mae:.3f}")
+
+# 1. Filter the new year
+df_new_year = df[df['datetime'].dt.year == 2010].copy()
+
+# 2. Make sure the same preprocessing is applied
+# For example, normalize 'wd+(deg)' using the same mode
+mode_deg = 211.2  # same as before
+df_new_year['jena_climate_2009_2016.csv/wd+(deg)'] = wind_direction_sine_normalizer(
+    df_new_year['jena_climate_2009_2016.csv/wd+(deg)'].values,
+    mode_deg=mode_deg
+)
+
+# Add features like hour_cos, hour_sin, etc.
+df_new_year['hour_cos'] = np.cos(2 * np.pi * df_new_year['datetime'].dt.hour / 24)
+df_new_year['hour_sin'] = np.sin(2 * np.pi * df_new_year['datetime'].dt.hour / 24)
+df_new_year['month_cos'] = np.cos(2 * np.pi * (df_new_year['datetime'].dt.month-1) / 12)
+df_new_year['month_sin'] = np.sin(2 * np.pi * (df_new_year['datetime'].dt.month-1) / 12)
+
+# 3. Create sequences for the new year
+X_new, y_new = create_sequences(df_new_year[features + [target]], target, sequence_length=72)
+
+# 4. Predict using the already trained model
+y_new_pred = model.predict(X_new)
+
+# 5. Optionally, plot the first N predictions
+import matplotlib.pyplot as plt
+
+plt.figure(figsize=(12,6))
+plt.plot(y_new[:72], label='Actual Wind Speed')
+plt.plot(y_new_pred[:72], label='Predicted Wind Speed')
+plt.xlabel('Time Step')
+plt.ylabel('Wind Speed (m/s)')
+plt.title('Wind Speed Prediction for 2010 (first 12 hours)')
+plt.legend()
+plt.grid(True)
+plt.show()
+
+mse = mean_squared_error(y_new, y_new_pred)
+mae = mean_absolute_error(y_new, y_new_pred)
+print(f"Mean Squared Error (MSE): {mse:.3f}")
+print(f"Mean Absolute Error (MAE): {mae:.3f}")
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import LSTM, Dense
+from sklearn.metrics import mean_squared_error, mean_absolute_error
+
+# --- PARAMETERS ---
+sequence_length = 144  # 12 hours * 6 data points per hour
+features = [
+    'jena_climate_2009_2016.csv/T+(degC)',
+    'jena_climate_2009_2016.csv/p+(mbar)',
+    'jena_climate_2009_2016.csv/rh+(%25)',
+    'jena_climate_2009_2016.csv/wd+(deg)',  # already normalized
+    'hour_cos'
+]
+target = 'jena_climate_2009_2016.csv/wv+(m%2Fs)'
+
+# --- CREATE SEQUENCES FUNCTION ---
+def create_sequences(df, target_column, sequence_length):
+    X, y = [], []
+    for i in range(len(df) - sequence_length):
+        X.append(df.iloc[i:i+sequence_length].values)
+        y.append(df.iloc[i+sequence_length][target_column])
+    return np.array(X), np.array(y)
+
+# --- BUILD DATASET ---
+df['datetime'] = pd.to_datetime(df['datetime'])
+
+# Select one year of data, e.g., 2009
+df_one_year = df[df['datetime'].dt.year == 2009].copy()
+X, y = create_sequences(df_one_year[features + [target]], target, sequence_length=144)
+
+split = int(len(X) * 0.8)
+X_train, y_train = X[:split], y[:split]
+X_test, y_test = X[split:], y[split:]
+
+print(f"Training samples: {len(X_train)}, Testing samples: {len(X_test)}")
+print(f"Shape of one sample: {X_train.shape[1:]} (time_steps, features)")
+
+# --- BUILD LSTM MODEL ---
+model = Sequential([
+    LSTM(64, input_shape=(X_train.shape[1], X_train.shape[2])),
+    Dense(32, activation='relu'),
+    Dense(1)
+])
+
+model.compile(loss='mse', optimizer='adam')
+
+# --- TRAIN MODEL ---
+history = model.fit(
+    X_train, y_train,
+    validation_split=0.2,
+    epochs=10,
+    batch_size=32
+)
+
+# --- PREDICT ---
+y_pred = model.predict(X_test)
+
+# --- PLOT ---
+plt.figure(figsize=(12, 6))
+plt.plot(y_test[:144], label='Actual Wind Speed')
+plt.plot(y_pred[:144], label='Predicted Wind Speed')
+plt.xlabel('Time Step')
+plt.ylabel('Wind Speed (m/s)')
+plt.title('Wind Speed Prediction (First 72 Steps of Test Data)')
+plt.legend()
+plt.grid(True)
+plt.show()
+
+# --- METRICS ---
+mse = mean_squared_error(y_test, y_pred)
+mae = mean_absolute_error(y_test, y_pred)
+print(f"Mean Squared Error (MSE): {mse:.3f}")
+print(f"Mean Absolute Error (MAE): {mae:.3f}")
+
+
+# 1. Filter the new year
+df_new_year = df[df['datetime'].dt.year == 2010].copy()
+
+# 2. Make sure the same preprocessing is applied
+# For example, normalize 'wd+(deg)' using the same mode
+mode_deg = 211.2  # same as before
+df_new_year['jena_climate_2009_2016.csv/wd+(deg)'] = wind_direction_sine_normalizer(
+    df_new_year['jena_climate_2009_2016.csv/wd+(deg)'].values,
+    mode_deg=mode_deg
+)
+
+# Add features like hour_cos, hour_sin, etc.
+df_new_year['hour_cos'] = np.cos(2 * np.pi * df_new_year['datetime'].dt.hour / 24)
+df_new_year['hour_sin'] = np.sin(2 * np.pi * df_new_year['datetime'].dt.hour / 24)
+df_new_year['month_cos'] = np.cos(2 * np.pi * (df_new_year['datetime'].dt.month-1) / 12)
+df_new_year['month_sin'] = np.sin(2 * np.pi * (df_new_year['datetime'].dt.month-1) / 12)
+
+# 3. Create sequences for the new year
+X_new, y_new = create_sequences(df_new_year[features + [target]], target, sequence_length=72)
+
+# 4. Predict using the already trained model
+y_new_pred = model.predict(X_new)
+
+# 5. Optionally, plot the first N predictions
+import matplotlib.pyplot as plt
+
+plt.figure(figsize=(12,6))
+plt.plot(y_new[:144], label='Actual Wind Speed')
+plt.plot(y_new_pred[:144], label='Predicted Wind Speed')
+plt.xlabel('Time Step')
+plt.ylabel('Wind Speed (m/s)')
+plt.title('Wind Speed Prediction for 2010 (first 24 hours)')
+plt.legend()
+plt.grid(True)
+plt.show()
+
+mse = mean_squared_error(y_new, y_new_pred)
+mae = mean_absolute_error(y_new, y_new_pred)
+print(f"Mean Squared Error (MSE): {mse:.3f}")
+print(f"Mean Absolute Error (MAE): {mae:.3f}")
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import LSTM, Dense, Dropout
+from tensorflow.keras.callbacks import EarlyStopping
+#improved version
+sequence_length = 144  # 24 hours * 6 data points per hour
+features = [
+    'jena_climate_2009_2016.csv/T+(degC)',
+    'jena_climate_2009_2016.csv/p+(mbar)',
+    'jena_climate_2009_2016.csv/rh+(%25)',
+    'jena_climate_2009_2016.csv/wd+(deg)',  # already normalized
+    'hour_cos'
+]
+target = 'jena_climate_2009_2016.csv/wv+(m%2Fs)'
+
+# --- CREATE SEQUENCES FUNCTION ---
+def create_sequences(df, target_column, sequence_length):
+    X, y = [], []
+    for i in range(len(df) - sequence_length):
+        X.append(df.iloc[i:i+sequence_length].values)
+        y.append(df.iloc[i+sequence_length][target_column])
+    return np.array(X), np.array(y)
+
+# --- BUILD DATASET ---
+df['datetime'] = pd.to_datetime(df['datetime'])
+X, y = create_sequences(df[features + [target]], target, sequence_length=144)
+
+# Train-test split
+split = int(len(X) * 0.8)
+X_train, y_train = X[:split], y[:split]
+X_test, y_test = X[split:], y[split:]
+# ---------------------------
+# Build improved LSTM model
+# ---------------------------
+model = Sequential([
+    LSTM(64, return_sequences=True, input_shape=(X_train.shape[1], X_train.shape[2])),
+    Dropout(0.2),
+    LSTM(32),
+    Dense(32, activation='relu'),
+    Dense(1)
+])
+
+model.compile(optimizer='adam', loss='mse',metrics=['mae'])
+model.summary()
+# ---------------------------
+# Train model
+# ---------------------------
+history = model.fit(
+    X_train, y_train,
+    validation_split=0.2,
+    epochs=5,
+    batch_size=32,
+    verbose=2
+)
+
+# ---------------------------
+# Predict and inverse scale
+# ---------------------------
+y_pred = model.predict(X_test)
+
+# ---------------------------
+# Metrics
+# ---------------------------
+mae = mean_absolute_error(y_test, y_pred)
+rmse = np.sqrt(mean_squared_error(y_test, y_pred))
+
+print(f"MAE: {mae:.3f}")
+print(f"RMSE: {rmse:.3f}")
+
+# ---------------------------
+# Plot first N predictions
+# ---------------------------
+N = 100
+plt.figure(figsize=(12,6))
+plt.plot(y_test[:N], label='Actual Wind Speed')
+plt.plot(y_pred[:N], label='Predicted Wind Speed')
+plt.xlabel('Time Step')
+plt.ylabel('Wind Speed (m/s)')
+plt.title('Wind Speed Prediction (First N Samples)')
+plt.legend()
+plt.grid(True)
+plt.show()
+
+# Gráfica de error (MAE) en entrenamiento y validación
+# ---------------------------
+plt.figure(figsize=(10,6))
+plt.plot(history.history['mae'], label='Training MAE')
+plt.plot(history.history['val_mae'], label='Validation MAE')
+plt.xlabel('Epoch')
+plt.ylabel('MAE')
+plt.title('Training vs Validation Error (MAE)')
+plt.legend()
+plt.grid(True)
+plt.show()
+
+N = 15
+plt.figure(figsize=(12,6))
+plt.plot(timestamps_test[:N], y_test[:N], label='Actual Wind Speed')
+plt.plot(timestamps_test[:N], y_pred[:N], label='Predicted Wind Speed')
+plt.xlabel('Time Step')
+plt.ylabel('Wind Speed (m/s)')
+plt.title('Wind Speed Prediction (First 25 Samples)')
+plt.legend()
+plt.grid(True)
+plt.show()
+mae = mean_absolute_error(y_test[:N], y_pred[:N])
+rmse = np.sqrt(mean_squared_error(y_test[:N], y_pred[:N]))
+
+print(f"MAE: {mae:.3f}")
+print(f"RMSE: {rmse:.3f}")
+
+y_pred[:N]
+
+
+def ds3000_power(wind_speed_mps):
+    """
+    Estimate DS3000 wind turbine power output (Watts)
+    for a given wind speed (m/s) using linear interpolation.
+    """
+    v = np.array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], dtype=float)
+    P = np.array([0, 0, 0, 0, 50, 150, 350, 550, 900, 1500, 1900, 2400, 3000, 3500, 3850], dtype=float)
+    return np.interp(wind_speed_mps, v, P, left=0.0, right=P[-1])
+y_pred_flat = y_pred.flatten()
+y_pred_power = ds3000_power(y_pred_flat)
+plt.plot(timestamps_test[:N], y_pred_power[:N], label='Predicted Power')
+plt.xlabel("Wind speed [m/s]")
+plt.ylabel("Power [W]")
+plt.legend()
+plt.show()
